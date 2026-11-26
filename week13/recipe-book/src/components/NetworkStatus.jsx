@@ -11,7 +11,7 @@ export default function NetworkStatus() {
       }`}
       role="status"
     >
-      {isOnline ? "" : "🔴 Offline"}
+      {isOnline ? "🟢 Online" : "🔴 Offline"}
     </div>
   );
 }

@@ -1,86 +1,85 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { fetchPublicRecipeById } from "../services/publicRecipes";
+import { useDispatch, useSelector } from "react-redux";
 import { useNetworkStatus } from "../context/NetworkStatusContext";
+import { getPublicRecipeDetails } from "../store/thunks/publicRecipeThunks";       
+import {
+  selectPublicRecipeById,
+  selectPublicDetailsState,
+} from "../store/selectors/publicRecipeSelectors";
 
 export default function PublicRecipeDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const isOnline = useNetworkStatus();
 
-  const [recipe, setRecipe] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const recipe = useSelector((state) =>
+    selectPublicRecipeById(state, id)
+  );
+
+  const { status, error } = useSelector((state) =>
+    selectPublicDetailsState(state, id)
+  );
+
+  const loading =
+    status === "idle" || status === "loading";
 
   useEffect(() => {
-    let cancelled = false;
+    dispatch(getPublicRecipeDetails(id));
+  }, [dispatch, id]);
 
-    async function loadRecipe() {
-      setLoading(true);
-      setError("");
-      setRecipe(null);
+  useEffect(() => {
+    if (
+      status !== "failed" ||
+      error === "Recipe not found"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function checkConnection() {
+      const timeout = setTimeout(
+        () => controller.abort(),
+        3000
+      );
 
       try {
-        const data = await fetchPublicRecipeById(id);
-
-        if (cancelled) return;
-
-        if (!data) {
-          setError("Recipe not found");
-        } else {
-          setRecipe(data);
-        }
-      } catch (err) {
-        if (cancelled) return;
-
-        let connectionAvailable = false;
-
-        try {
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 3000);
-
-          try {
-            await fetch(
-              "https://www.gstatic.com/generate_204",
-              {
-                mode: "no-cors",
-                cache: "no-store",
-                signal: controller.signal,
-              }
-            );
-
-            connectionAvailable = true;
-          } finally {
-            clearTimeout(timeout);
+        await fetch(
+          "https://www.gstatic.com/generate_204",
+          {
+            mode: "no-cors",
+            cache: "no-store",
+            signal: controller.signal,
           }
-        } catch {
-          connectionAvailable = false;
-        }
-
-        if (cancelled) return;
-
-        if (!connectionAvailable) {
-          navigate("/offline", { 
+        );
+      } catch {
+        if (!cancelled) {
+          navigate("/offline", {
             replace: true,
-            state: { 
-                returnTo: `/public-recipes/${id}` },
+            state: {
+              returnTo: `/public-recipes/${id}`,
+            },
           });
-        } else {
-          setError("Failed to load recipe. Please try again.");
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        clearTimeout(timeout);
       }
     }
 
-    loadRecipe();
+    checkConnection();
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
-  }, [id, navigate]);
+  }, [status, error, id, navigate]);
+
+  function handleRetry() {
+    dispatch(getPublicRecipeDetails(id));
+  }
 
   return (
     <div className="page">
@@ -93,9 +92,10 @@ export default function PublicRecipeDetailsPage() {
       {error && (
         <div role="alert">
           <p>{error}</p>
+
           <button
             className="btn btn-primary"
-            onClick={() => window.location.reload()}
+            onClick={handleRetry}
           >
             Retry
           </button>
@@ -104,11 +104,12 @@ export default function PublicRecipeDetailsPage() {
 
       {!loading && !error && recipe && (
         <>
-            {!isOnline && (
+          {!isOnline && (
             <p className="cached-notice" role="status">
-                📦 Viewing cached data — you're offline
+              📦 Viewing cached data — you're offline
             </p>
-            )}
+          )}
+
           <h1>{recipe.strMeal}</h1>
 
           <img
@@ -126,6 +127,7 @@ export default function PublicRecipeDetailsPage() {
           </p>
 
           <h2>Instructions</h2>
+
           <p style={{ whiteSpace: "pre-line" }}>
             {recipe.strInstructions}
           </p>

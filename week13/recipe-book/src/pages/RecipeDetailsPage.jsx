@@ -1,82 +1,108 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import {
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
-
+  selectRecipeDetails,
+  selectDetailsRequest,
+  selectMutationStatus,
+  selectMutationError,
+  selectRecipesRevision,
+} from "../store/selectors/recipeSelectors";
 import StateMessage from "../components/StateMessage";
 import RecipeForm from "../components/RecipeForm";
 
 import {
-  fetchRecipeById,
-  updateRecipe,
-  deleteRecipe,
-} from "../services/api";
+  getRecipeDetails,
+  editRecipe,
+  removeRecipe,
+} from "../store/thunks/recipeThunks";
+
+import {
+  clearRecipesError,
+} from "../store/slices/recipesSlice";
 
 export default function RecipeDetailsPage() {
   const { id } = useParams();
-  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   const [editing, setEditing] = useState(false);
+  const [mutationType, setMutationType] = useState(null);
 
-  const {
-    data: recipe,
-    isPending,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: ["recipe", id],
-    queryFn: () => fetchRecipeById(id),
-    retry: false,
-  });
+  const recipe = useSelector((state) =>
+    selectRecipeDetails(state, id)
+  );
 
-  const updateMutation = useMutation({
-    mutationFn: (updates) => updateRecipe(id, updates),
+  const { status, error } = useSelector((state) =>
+    selectDetailsRequest(state, id)
+  );
 
-    onSuccess: async (updatedRecipe) => {
-      queryClient.setQueryData(
-        ["recipe", id],
-        updatedRecipe
-      );
+  const mutationStatus = useSelector(
+    selectMutationStatus
+  );
 
-      await queryClient.invalidateQueries({
-        queryKey: ["recipes"],
-      });
+  const mutationError = useSelector(
+    selectMutationError
+  );
 
-      setEditing(false);
-    },
-  });
+  const revision = useSelector(
+    selectRecipesRevision
+  );
 
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteRecipe(id),
+  useEffect(() => {
+    setEditing(false);
+    setMutationType(null);
 
-    onSuccess: async () => {
-      await queryClient.cancelQueries({
-        queryKey: ["recipe", id],
-      });
+    dispatch(clearRecipesError());
+  }, [dispatch, id]);
 
-      queryClient.removeQueries({
-        queryKey: ["recipe", id],
-      });
+  useEffect(() => {
+    dispatch(getRecipeDetails(id));
+  }, [dispatch, id, revision]);
 
-      await queryClient.invalidateQueries({
-        queryKey: ["recipes"],
-      });
+  const isPending =
+    status === "idle" ||
+    status === "loading";
 
-      navigate("/recipes", { replace: true });
-    },
-  });
+  const isError = status === "failed";
+
+  const isUpdating =
+    mutationStatus === "loading" &&
+    mutationType === "update";
+
+  const isDeleting =
+    mutationStatus === "loading" &&
+    mutationType === "delete";
 
   function startEditing() {
-    updateMutation.reset();
+    dispatch(clearRecipesError());
+    setMutationType("update");
     setEditing(true);
   }
 
+  function cancelEditing() {
+    dispatch(clearRecipesError());
+    setMutationType(null);
+    setEditing(false);
+  }
+
+  function reloadRecipe() {
+    dispatch(getRecipeDetails(id));
+  }
+
   async function handleUpdate(payload) {
+    setMutationType("update");
+
     try {
-      await updateMutation.mutateAsync(payload);
+      await dispatch(
+        editRecipe({
+          id,
+          updates: payload,
+        })
+      ).unwrap();
+
+      setEditing(false);
+      setMutationType(null);
     } catch (err) {
       console.error("Update failed:", err);
     }
@@ -89,8 +115,13 @@ export default function RecipeDetailsPage() {
 
     if (!confirmed) return;
 
+    dispatch(clearRecipesError());
+    setMutationType("delete");
+
     try {
-      await deleteMutation.mutateAsync();
+      await dispatch(removeRecipe(id)).unwrap();
+
+      navigate("/recipes", { replace: true });
     } catch (err) {
       console.error("Delete failed:", err);
     }
@@ -104,14 +135,14 @@ export default function RecipeDetailsPage() {
             ← All recipes
           </Link>
         </div>
+
         <p className="muted">Loading recipe...</p>
       </div>
     );
   }
 
-
   if (isError) {
-    const isMissing = error?.message === "Recipe not found";
+    const isMissing = error === "Recipe not found";
 
     return (
       <div className="page details">
@@ -122,13 +153,27 @@ export default function RecipeDetailsPage() {
         </div>
 
         <StateMessage
-          title={isMissing ? "Recipe not found" : "Something went wrong"}
+          title={
+            isMissing
+              ? "Recipe not found"
+              : "Something went wrong"
+          }
           message={
             isMissing
               ? `We couldn't find a recipe with id "${id}".`
-              : error?.message
+              : error
           }
         />
+
+        {!isMissing && (
+          <button
+            type="button"
+            className="btn"
+            onClick={reloadRecipe}
+          >
+            Try again
+          </button>
+        )}
       </div>
     );
   }
@@ -150,9 +195,7 @@ export default function RecipeDetailsPage() {
               className="btn"
               onClick={startEditing}
               disabled={
-                editing ||
-                updateMutation.isPending ||
-                deleteMutation.isPending
+                editing || isUpdating || isDeleting
               }
             >
               Edit
@@ -163,13 +206,10 @@ export default function RecipeDetailsPage() {
               className="btn btn-danger"
               onClick={handleDelete}
               disabled={
-                updateMutation.isPending ||
-                deleteMutation.isPending
+                editing || isUpdating || isDeleting
               }
             >
-              {deleteMutation.isPending
-                ? "Deleting..."
-                : "Delete"}
+              {isDeleting ? "Deleting..." : "Delete"}
             </button>
           </>
         )}
@@ -184,30 +224,32 @@ export default function RecipeDetailsPage() {
             initialData={recipe}
             mode="edit"
             onSubmit={handleUpdate}
-            submitting={updateMutation.isPending}
-            submitError={updateMutation.error?.message}
+            submitting={isUpdating}
+            submitError={
+              mutationType === "update"
+                ? mutationError
+                : null
+            }
           />
 
           <button
             type="button"
             className="btn btn-ghost"
             style={{ marginTop: "12px" }}
-            onClick={() => {
-              updateMutation.reset();
-              setEditing(false);
-            }}
-            disabled={updateMutation.isPending}
+            onClick={cancelEditing}
+            disabled={isUpdating}
           >
             Cancel
           </button>
         </div>
       )}
 
-      {deleteMutation.isError && (
-        <p className="error" role="alert">
-          {deleteMutation.error.message}
-        </p>
-      )}
+      {mutationType === "delete" &&
+        mutationStatus === "failed" && (
+          <p className="error" role="alert">
+            {mutationError}
+          </p>
+        )}
 
       <div className="details-grid">
         <img

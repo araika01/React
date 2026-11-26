@@ -1,29 +1,33 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useDispatch, useSelector } from "react-redux";
 
-const KEY = "favorites";
+import {
+  toggleFavorite as toggleFavoriteAction,
+} from "../store/slices/favoritesSlice";
+
+import {
+  selectFavoriteIds,
+} from "../store/selectors/recipeSelectors";
 
 export function useFavorites() {
-  const [favorites, setFavorites] = useState(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      return new Set(raw ? JSON.parse(raw) : []);
-    } catch {
-      return new Set();
-    }
-  });
+  const dispatch = useDispatch();
 
-  useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify([...favorites]));
-  }, [favorites]);
+  const ids = useSelector(selectFavoriteIds);
 
-  const toggleFavorite = useCallback((id) => {
-    setFavorites((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
+  const favorites = useMemo(
+    () => new Set(ids),
+    [ids]
+  );
 
-  return { favorites, toggleFavorite };
+  const toggleFavorite = useCallback(
+    (id) => {
+      dispatch(toggleFavoriteAction(id));
+    },
+    [dispatch]
+  );
+
+  return {
+    favorites,
+    toggleFavorite,
+  };
 }

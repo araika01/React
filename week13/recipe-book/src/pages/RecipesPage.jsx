@@ -1,104 +1,153 @@
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSelector, useDispatch } from "react-redux";
 import { useNetworkStatus } from "../context/NetworkStatusContext";
+import { useFavorites } from "../hooks/useFavorites";
+import { getRecipes } from "../store/thunks/recipeThunks";
+import {
+  selectRecipes,
+  selectRecipesCache,
+  selectRecipesRequest,
+  selectRecipesRevision,
+} from "../store/selectors/recipeSelectors";
+
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
 import RecipeList from "../components/RecipeList";
-import { fetchRecipes } from "../services/api";
-import { useFavorites } from "../hooks/useFavorites";
 
 const CUISINES = [
-  "italian", "asian", "mexican", "french",
-  "indian", "american", "mediterranean", "thai",
+  "italian",
+  "asian",
+  "mexican",
+  "french",
+  "indian",
+  "american",
+  "mediterranean",
+  "thai",
 ];
 
 const PAGE_SIZE = 9;
 
 export default function RecipesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { favorites, toggleFavorite } = useFavorites();
-  const queryClient = useQueryClient();
+  const dispatch = useDispatch();
+
+  const [searchParams, setSearchParams] =
+    useSearchParams();
+
+  const { favorites, toggleFavorite } =
+    useFavorites();
+
   const isOnline = useNetworkStatus();
 
   const search = searchParams.get("search") ?? "";
   const cuisine = searchParams.get("cuisine") ?? "all";
-  const difficulty = searchParams.get("difficulty") ?? "all";
-  const maxTime = Number(searchParams.get("maxTime") ?? 0);
-  const sort = searchParams.get("sort") ?? "title-asc";
-  const page = Number(searchParams.get("page") ?? 1);
+  const difficulty =
+    searchParams.get("difficulty") ?? "all";
 
-  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  const maxTime = Math.max(
+    0,
+    Number(searchParams.get("maxTime")) || 0
+  );
+
+  const sort =
+    searchParams.get("sort") ?? "title-asc";
+
+  const page = Math.max(
+    1,
+    Math.floor(Number(searchParams.get("page")) || 1)
+  );
+
+  const [debouncedSearch, setDebouncedSearch] =
+    useState(search);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search);
-    }, 300);
+    const timer = setTimeout(
+      () => setDebouncedSearch(search),
+      300
+    );
 
     return () => clearTimeout(timer);
   }, [search]);
 
+  const params = useMemo(
+    () => ({
+      page,
+      pageSize: PAGE_SIZE,
+      search: debouncedSearch,
+      cuisine,
+      difficulty,
+      maxTime,
+      sort,
+    }),
+
+    [
+      page,
+      debouncedSearch,
+      cuisine,
+      difficulty,
+      maxTime,
+      sort,
+    ]
+  );
+
+  const items = useSelector((state) =>
+    selectRecipes(state, params)
+  );
+
   const {
-    data,
-    isPending,
-    isFetching,
-    isError,
-    error,
-  } = useQuery({
-    queryKey: [
-      "recipes",
-      {
-        page,
-        pageSize: PAGE_SIZE,
-        search: debouncedSearch,
-        cuisine,
-        difficulty,
-        maxTime,
-        sort,
-      },
-    ],
+    total,
+    totalPages,
+    page: currentPage,
+  } = useSelector((state) =>
+    selectRecipesCache(state, params)
+  );
 
-    queryFn: () =>
-      fetchRecipes({
-        page,
-        pageSize: PAGE_SIZE,
-        search: debouncedSearch,
-        cuisine,
-        difficulty,
-        maxTime,
-        sort,
-      }),
+  const { status, error } = useSelector((state) =>
+    selectRecipesRequest(state, params)
+  );
 
-    staleTime: 1000 * 60 * 5,
-  });
+  const revision = useSelector(
+    selectRecipesRevision
+  );
 
-  const recipesData = data ?? {
-    items: [],
-    total: 0,
-    totalPages: 1,
-    page,
-    pageSize: PAGE_SIZE,
-  };
+  useEffect(() => {
+    dispatch(getRecipes(params));
+  }, [dispatch, params, revision]);
+
+  const isPending =
+    status === "idle" ||
+    (status === "loading" && items.length === 0);
+
+  const isFetching = status === "loading";
+  const isError = status === "failed";
 
   function updateFilters(patch) {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
 
-      Object.entries(patch).forEach(([key, value]) => {
-        const isEmpty =
-          value === undefined ||
-          value === null ||
-          value === "" ||
-          value === "all" ||
-          (key === "maxTime" && Number(value) === 0) ||
-          (key === "page" && Number(value) === 1);
+      Object.entries(patch).forEach(
+        ([key, value]) => {
+          const isEmpty =
+            value === undefined ||
+            value === null ||
+            value === "" ||
+            value === "all" ||
+            (key === "maxTime" &&
+              Number(value) === 0) ||
+            (key === "page" &&
+              Number(value) === 1);
 
-        if (isEmpty) {
-          next.delete(key);
-        } else {
-          next.set(key, String(value));
+          if (isEmpty) {
+            next.delete(key);
+          } else {
+            next.set(key, String(value));
+          }
         }
-      });
+      );
 
       if (!("page" in patch)) {
         next.delete("page");
@@ -114,13 +163,15 @@ export default function RecipesPage() {
 
   function goToPage(nextPage) {
     updateFilters({ page: nextPage });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   }
 
   function reloadRecipes() {
-    queryClient.invalidateQueries({
-      queryKey: ["recipes"],
-    });
+    dispatch(getRecipes(params));
   }
 
   return (
@@ -129,15 +180,19 @@ export default function RecipesPage() {
         <div className="cached-data-notice">
           📦 Offline mode — showing locally saved recipes
         </div>
-      )} 
+      )}
+
       <div className="page-head">
         <h1>Recipes</h1>
 
         <p className="muted">
           {isPending
             ? "Loading..."
-            : `${recipesData.total} recipes found`}
-          {isFetching && !isPending && " (Updating...)"}
+            : `${total} recipes found`}
+
+          {isFetching &&
+            !isPending &&
+            " (Updating...)"}
         </p>
       </div>
 
@@ -155,9 +210,9 @@ export default function RecipesPage() {
       />
 
       <RecipeList
-        items={recipesData.items}
+        items={items}
         loading={isPending}
-        error={isError ? error?.message : null}
+        error={isError ? error : null}
         pageSize={PAGE_SIZE}
         favorites={favorites}
         onToggleFavorite={toggleFavorite}
@@ -166,8 +221,8 @@ export default function RecipesPage() {
       />
 
       <Pagination
-        page={recipesData.page}
-        totalPages={recipesData.totalPages}
+        page={currentPage}
+        totalPages={totalPages}
         onChange={goToPage}
       />
     </div>

@@ -1,181 +1,177 @@
-# Recipe Book — React Application
+# Recipe Book — Redux Toolkit
 
-## Project Description
+## Project Overview
 
-Recipe Book is a web application built with React and Vite. Users can browse recipes, search for recipes, apply filters, and view detailed cooking instructions.
+Recipe Book is a React application for discovering, managing and saving recipes. Users can search, filter, sort, create, edit and delete recipes. The application also supports Firebase Authentication, public recipes and offline mode.
 
-The application supports user authentication with Firebase and data caching with TanStack Query. Users can also create, edit, and delete their own recipes.
-
-## Features
-
-### Recipe Management
-- Browse a list of recipes.
-- Search recipes by title.
-- Filter recipes by cuisine, difficulty, and cooking time.
-- Sort recipes by title, cooking time, and rating.
-- Navigate between pages using pagination.
-- View recipe details, including ingredients and cooking steps.
-- Add recipes to favorites.
-- Create new recipes.
-- Edit and delete user-added recipes.
-
-### Firebase Authentication
-- Register using email and password.
-- Log in using email and password.
-- Sign in with Google.
-- Log out of the application.
-- Keep users signed in after refreshing the page.
-- Protect the Profile page from unauthorized access.
-- Display the authenticated user's email and UID.
-- Update navigation links based on authentication status.
-
-### TanStack Query
-- Fetch recipe data using `useQuery`.
-- Cache API results to avoid unnecessary requests.
-- Use query keys that include search, filters, sorting, and pagination.
-- Set a cache freshness time of 5 minutes.
-- Handle loading and error states.
-- Use `useMutation` for Create, Update, and Delete.
-- Invalidate cached recipe lists after data changes.
-
-## Technologies Used
+## Technologies
 
 - React
 - Vite
-- JavaScript
+- Redux Toolkit
+- React Redux
 - React Router
 - Firebase Authentication
-- TanStack Query
-- CSS
+- TheMealDB API
 - LocalStorage
+- Progressive Web App
+- Workbox
 
-## Installation
+## Redux Architecture
 
-1. Clone the repository:
+The application uses Redux Toolkit for global state management and asynchronous operations.
 
-   ```bash
-   git clone https://github.com/araika01/React.git
-   ```
+The Redux store is configured using `configureStore` and connected to React through `Provider`.
 
-2. Open the project folder:
+### Redux Slices
 
-   ```bash
-   cd React/week11/recipe-book
-   ```
+| Slice | Responsibility |
+|---|---|
+| recipesSlice | Recipe data, pagination, caching and CRUD operations |
+| detailsSlice | Recipe details request states and errors |
+| favoritesSlice | Favorite recipe IDs and persistence |
+| publicRecipesSlice | Public recipes from TheMealDB API |
 
-3. Install dependencies:
+### Async Thunks
 
-   ```bash
-   npm install
-   ```
+The application uses eight asynchronous thunks created with `createAsyncThunk`.
 
-4. Create a `.env.local` file in the project root.
+- `getRecipes` — loads recipes with filters and pagination
+- `getRecipeDetails` — loads a recipe by ID
+- `getAllRecipes` — loads data for the dashboard
+- `createRecipe` — creates a new recipe
+- `editRecipe` — updates an existing recipe
+- `removeRecipe` — deletes a recipe
+- `getPublicRecipes` — loads public recipes
+- `getPublicRecipeDetails` — loads public recipe details
 
-   Copy the variable names from `.env.example` and replace the example values with your Firebase project configuration.
+Each asynchronous operation handles pending, fulfilled and rejected states using extraReducers.
 
-   ```env
-   VITE_FIREBASE_API_KEY=your_api_key
-   VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-   VITE_FIREBASE_PROJECT_ID=your_project_id
-   VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-   VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-   VITE_FIREBASE_APP_ID=your_app_id
-   ```
+### Selectors
 
-5. In Firebase Console, enable Email/Password and Google sign-in methods. Add your deployment domain to Firebase Authentication's authorized domains.
+Reusable selectors are used to access Redux state. Memoized selectors are implemented with `createSelector`.
 
-6. Start the development server:
+Examples:
 
-   ```bash
-   npm run dev
-   ```
+- `selectRecipes`
+- `selectAllRecipes`
+- `selectRecipeDetails`
+- `selectFavoriteIds`
+- `selectCuisines`
+- `selectFilteredRecipes`
+- `selectDashboardStats`
+- `selectPublicRecipes`
 
-7. Open the local URL displayed in the terminal.
+Memoized selectors help avoid unnecessary recalculations.
+
+### State Normalization
+
+The application uses `createEntityAdapter` to normalize recipe data.
+
+Each recipe is stored in entities by its unique ID. Lists, dashboard data and cached results reference recipes using IDs instead of storing multiple copies of the same object.
+
+### Caching Strategy
+
+Redux caching uses a five-minute TTL.
+
+Cache keys are generated from search, filters, sorting and pagination parameters.
+
+The condition option in createAsyncThunk prevents unnecessary and duplicate requests.
+
+Request IDs are used to prevent outdated responses from updating the wrong state.
+
+After successful create, update or delete operations, affected caches are invalidated and data is refreshed.
+
+### Local State and Authentication
+
+Temporary UI state, form inputs and editing states remain local using useState.
+
+Firebase Authentication is managed separately through AuthContext.
+
+Search parameters are synchronized with the URL using useSearchParams.
+
+## Main Features
+
+- Recipe list and details
+- Search with debounce
+- Cuisine, difficulty and cooking time filters
+- Sorting and pagination
+- Create, edit and delete recipes
+- Favorites
+- Interactive dashboard
+- Public recipes from TheMealDB
+- Email and password authentication
+- Google authentication
+- Protected routes
+- Loading, error and empty states
+- Retry functionality
+- Responsive design
+
+## PWA and Offline Support
+
+The application supports PWA installation and offline functionality.
+
+Service Worker caching strategies:
+
+- Precache for application assets
+- Cache First for images
+- Network First for public API requests
+
+Previously cached public recipes are available offline. Local recipes and favorites are stored in LocalStorage.
+
+The application also includes an offline indicator, a dedicated offline page and an update notification.
 
 ## Project Structure
 
 ```text
 src/
 ├── components/
-│   ├── NavBar.jsx
-│   ├── ProtectedRoute.jsx
-│   ├── RecipeForm.jsx
-│   ├── RecipeList.jsx
-│   ├── FilterBar.jsx
-│   └── Pagination.jsx
 ├── context/
-│   └── AuthContext.jsx
 ├── hooks/
-│   └── useFavorites.js
 ├── pages/
-│   ├── RecipesPage.jsx
-│   ├── RecipeDetailsPage.jsx
-│   ├── AddRecipePage.jsx
-│   ├── LoginPage.jsx
-│   ├── SignupPage.jsx
-│   └── ProfilePage.jsx
 ├── services/
-│   └── api.js
+├── store/
+│   ├── slices/
+│   │   ├── recipesSlice.js
+│   │   ├── detailsSlice.js
+│   │   ├── favoritesSlice.js
+│   │   └── publicRecipesSlice.js
+│   ├── thunks/
+│   │   ├── recipeThunks.js
+│   │   └── publicRecipeThunks.js
+│   ├── selectors/
+│   │   ├── recipeSelectors.js
+│   │   └── publicRecipeSelectors.js
+│   ├── cache.js
+│   └── store.js
 ├── firebase.js
 ├── App.jsx
 └── main.jsx
 ```
 
-## Routing
+## Installation
 
-The application uses React Router with HashRouter.
+Install dependencies:
 
-Main routes:
-
-| Route | Description |
-|---|---|
-| `/` | Home page |
-| `/recipes` | Recipe catalog |
-| `/recipes/:id` | Recipe details |
-| `/add` | Create a recipe |
-| `/login` | User login |
-| `/signup` | User registration |
-| `/profile` | Protected user profile |
-| `/dashboard` | Recipe dashboard |
-| `/about` | About page |
-
-Unauthenticated users who try to open `/profile` are redirected to `/login`.
-
-## Data Storage
-
-The application uses a simulated asynchronous API with Promises and LocalStorage.
-
-- Recipe data is stored in the browser's LocalStorage.
-- The initial recipe dataset is generated when no saved data exists.
-- API requests include simulated delays and occasional errors.
-- User-created recipes are stored locally in the browser.
-- TanStack Query manages the in-memory cache of API responses.
-
-Firebase Authentication is used for user accounts, not recipe storage.
-
-Because recipes are stored locally, changes are specific to the browser where they were made.
-
-## Cache Invalidation
-
-After a recipe is created, updated, or deleted, the application invalidates the recipe list cache:
-
-```javascript
-queryClient.invalidateQueries({
-  queryKey: ["recipes"],
-});
+```bash
+npm install
 ```
 
-This allows recipe lists to fetch updated data instead of continuing to display outdated cached results.
+Create a `.env.local` file using `.env.example` and configure Firebase.
 
-## Build
+Start the development server:
 
-To create a production build:
+```bash
+npm run dev
+```
+
+Create a production build:
 
 ```bash
 npm run build
 ```
 
-To preview the production build locally:
+Preview the production build:
 
 ```bash
 npm run preview
@@ -183,8 +179,14 @@ npm run preview
 
 ## Deployment
 
-The project is designed for deployment to GitHub Pages.
+The application is deployed using GitHub Pages.
 
-Firebase environment variables must be available during the production build. The `.env.local` file is ignored by Git and is not uploaded to GitHub.
+Live application:
+https://araika01.github.io/React/recipe-book/
 
-Firebase Authentication also requires the deployed domain to be included in the Firebase authorized domains list.
+GitHub repository:
+https://github.com/araika01/React/tree/main/week13/recipe-book
+
+## Conclusion
+
+The application was refactored from React Query to Redux Toolkit. The new architecture provides centralized state management, normalized data, reusable selectors, asynchronous operations and caching while preserving previous application functionality.

@@ -1,37 +1,42 @@
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useDispatch, useSelector } from "react-redux";
 
-import { addRecipe } from "../services/api";
 import RecipeForm from "../components/RecipeForm";
+
+import {
+  createRecipe,
+} from "../store/thunks/recipeThunks";
+
+import {
+  clearRecipesError,
+} from "../store/slices/recipesSlice";
 
 export default function AddRecipePage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const dispatch = useDispatch();
 
-  const {
-    mutateAsync,
-    isPending,
-    error,
-  } = useMutation({
-    mutationFn: addRecipe,
+  const { mutationStatus, mutationError } = useSelector(
+    (state) => state.recipes
+  );
 
-    onSuccess: async (created) => {
-      await queryClient.invalidateQueries({
-        queryKey: ["recipes"],
-      });
+  const isPending = mutationStatus === "loading";
 
-      queryClient.setQueryData(
-        ["recipe", created.id],
-        created
-      );
-    },
-  });
+  useEffect(() => {
+    dispatch(clearRecipesError());
+  }, [dispatch]);
 
   async function handleSubmit(payload) {
+    if (isPending) return;
+
     try {
-      const created = await mutateAsync(payload);
+      const created = await dispatch(
+        createRecipe(payload)
+      ).unwrap();
+
       navigate(`/recipes/${created.id}`);
     } catch (err) {
+      console.error("Create recipe failed:", err);
     }
   }
 
@@ -42,7 +47,7 @@ export default function AddRecipePage() {
       <RecipeForm
         onSubmit={handleSubmit}
         submitting={isPending}
-        submitError={error?.message ?? null}
+        submitError={mutationError}
       />
     </section>
   );

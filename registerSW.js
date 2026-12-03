@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator) {window.addEventListener('load', () => {navigator.serviceWorker.register('/quiz-party/sw.js', { scope: '/quiz-party/' })})}

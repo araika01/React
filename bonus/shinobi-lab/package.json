@@ -1,0 +1,24 @@
+{
+  "name": "shinobi-lab",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "lucide-react": "^1.87.0",
+    "motion": "^14.14.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "vite": "8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

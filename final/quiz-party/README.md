@@ -35,7 +35,7 @@ The application contains 150 questions across six categories and supports person
 | Recharts | Data visualization |
 | Lucide React | Icons |
 | Workbox | Service Worker and caching |
-| Vercel | Deployment |
+| GitHub Pages (gh-pages) | Deployment |
 
 ## API Resources
 
@@ -59,6 +59,53 @@ Supported operations:
 ### Attempts
 
 Quiz attempts are stored in Cloud Firestore after quiz completion. Each attempt contains selected answers, correct answers, score, accuracy, and completion date.
+
+## Data Models
+
+### Question (local Fake API, `src/data/questions.js`)
+
+| Field | Type | Description |
+|---|---|---|
+| id | number | Unique ID (1–150) |
+| question | string | Question text |
+| category | string | Geography, History, Science, etc. |
+| subcategory | string | Topic inside the category |
+| difficulty | "Easy" \| "Medium" \| "Hard" | Difficulty level |
+| type | "Multiple Choice" \| "True / False" | Question type |
+| options | string[] | Answer options |
+| correctAnswer | string | Correct option |
+| explanation | string | Why the answer is correct |
+| points | number | 10 / 20 / 30 depending on difficulty |
+
+### Quiz (Firestore, `users/{uid}/quizzes/{quizId}`)
+
+| Field | Type | Description |
+|---|---|---|
+| id | string | Firestore document ID |
+| title | string | 3–80 characters |
+| description | string | Up to 300 characters |
+| questionIds | number[] | 1–50 unique Question IDs |
+| userId | string | Owner's Firebase UID |
+| createdAt | Timestamp | Server timestamp |
+| updatedAt | Timestamp | Server timestamp, used for sorting |
+
+### Attempt (Firestore, `users/{uid}/attempts/{attemptId}`)
+
+| Field | Type | Description |
+|---|---|---|
+| id | string | Pre-generated document ID (prevents duplicate saves) |
+| quizId | string | Related Quiz ID |
+| quizTitle | string | Quiz title at the time of the attempt |
+| answers | object[] | Per question: questionId, question, category, difficulty, selectedAnswer, correctAnswer, explanation, isCorrect, points, maxPoints |
+| totalQuestions | number | Number of questions |
+| correctCount | number | Correct answers |
+| score | number | Points earned |
+| maxScore | number | Maximum possible points |
+| accuracy | number | Percentage of correct answers |
+| userId | string | Owner's Firebase UID |
+| createdAt | Timestamp | Server timestamp |
+
+Relationships: a Quiz references Questions by `questionIds`, and an Attempt references a Quiz by `quizId` and stores the result for each Question.
 
 ## API Methods
 
@@ -143,8 +190,8 @@ Users can browse questions and view question details offline. Authentication and
 Clone the repository and install dependencies:
 
 ```bash
-git clone YOUR_REPOSITORY_URL
-cd quiz-party
+git clone https://github.com/araika01/React.git
+cd React/final/quiz-party
 npm install
 ```
 
@@ -173,9 +220,19 @@ npm run lint
 
 ## Deployment
 
-Live application: YOUR_VERCEL_URL
+The application is deployed to GitHub Pages over HTTPS.
 
-GitHub repository: YOUR_REPOSITORY_URL
+Live application: https://araika01.github.io/React/quiz-party/
+
+GitHub repository: https://github.com/araika01/React/tree/main/final/quiz-party
+
+To publish a new version:
+
+```bash
+npm run deploy
+```
+
+This builds the app and pushes `dist` to the `quiz-party` folder of the `gh-pages` branch. The app uses `HashRouter` because GitHub Pages has no server-side fallback for client-side routes. The GitHub Pages domain (`araika01.github.io`) must be listed in Firebase Authentication → Authorized domains for sign-in to work.
 
 ## Limitations
 
